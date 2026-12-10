@@ -2,49 +2,52 @@ import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { API_BASE_URL } from './auth-api.service';
 import { authInterceptor } from './auth.interceptor';
+import { AuthService } from './auth.service';
 
 describe('authInterceptor', () => {
   let http: HttpTestingController;
   let client: HttpClient;
+  let auth: AuthService;
+  const navigateByUrl = vi.fn(() => Promise.resolve(true));
 
   beforeEach(() => {
-    sessionStorage.clear();
+    navigateByUrl.mockClear();
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
-        { provide: Router, useValue: { url: '/admin/home', navigateByUrl: () => Promise.resolve(true) } },
+        { provide: Router, useValue: { url: '/admin/home', createUrlTree: () => '/admin/login', navigateByUrl } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
     client = TestBed.inject(HttpClient);
+    auth = TestBed.inject(AuthService);
   });
 
   afterEach(() => http.verify());
 
-  it('envia bearer token nas chamadas autenticadas', () => {
-    sessionStorage.setItem('tp2.auth.session', JSON.stringify({
-      accessToken: 'jwt-protegido', tokenType: 'Bearer', expiresAt: '2099-01-01T00:00:00Z', roles: ['ADMINISTRADOR'],
-    }));
-    client.get(`${API_BASE_URL}/admin/pessoas`).subscribe();
-    const request = http.expectOne(`${API_BASE_URL}/admin/pessoas`);
-    expect(request.request.headers.get('Authorization')).toBe('Bearer jwt-protegido');
+  function loadAdminSession() {
+    auth.loadSession().subscribe();
+    http.expectOne('/auth/me').flush({
+      id: 1, email: 'admin@example.com', nome: 'Admin', roles: ['ADMINISTRADOR'],
+    });
+  }
+
+  it('envia chamadas protegidas sem um token no cabeçalho Authorization', () => {
+    loadAdminSession();
+    client.get('/api/admin/pessoas').subscribe();
+    const request = http.expectOne('/api/admin/pessoas');
+    expect(request.request.headers.has('Authorization')).toBe(false);
     request.flush([]);
   });
 
-  it('não envia token na autenticação e remove sessão após 401 protegido', () => {
-    sessionStorage.setItem('tp2.auth.session', JSON.stringify({
-      accessToken: 'jwt-expirado', tokenType: 'Bearer', expiresAt: '2099-01-01T00:00:00Z', roles: ['ADMINISTRADOR'],
-    }));
-    client.post(`${API_BASE_URL}/auth/login`, {}).subscribe({ error: () => undefined });
-    const loginRequest = http.expectOne(`${API_BASE_URL}/auth/login`);
-    expect(loginRequest.request.headers.has('Authorization')).toBe(false);
-    loginRequest.flush({}, { status: 401, statusText: 'Unauthorized' });
+  it('retorna à entrada administrativa quando uma sessão ativa vence', () => {
+    loadAdminSession();
+    client.get('/api/admin/pessoas').subscribe({ error: () => undefined });
+    http.expectOne('/api/admin/pessoas').flush(null, { status: 401, statusText: 'Unauthorized' });
 
-    client.get(`${API_BASE_URL}/admin/pessoas`).subscribe({ error: () => undefined });
-    http.expectOne(`${API_BASE_URL}/admin/pessoas`).flush({}, { status: 401, statusText: 'Unauthorized' });
-    expect(sessionStorage.getItem('tp2.auth.session')).toBeNull();
+    expect(auth.session()).toBeNull();
+    expect(navigateByUrl).toHaveBeenCalledOnce();
   });
 });

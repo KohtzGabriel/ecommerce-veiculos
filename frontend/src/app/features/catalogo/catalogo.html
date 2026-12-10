@@ -7,8 +7,15 @@
     <nav aria-label="Principal"><a class="current" routerLink="/loja">Veículos</a></nav>
     <div class="account">
       <span aria-hidden="true">♙</span><span>Área do cliente</span>
-      @if (logado()) { <button class="login-link" type="button" (click)="sair()">Sair</button> }
-      @else { <a class="login-link" routerLink="/cliente/login">Entrar</a> }
+      @if (logado()) {
+        <a class="login-link" routerLink="/minha-conta">Minha conta</a>
+        <a class="login-link" routerLink="/meus-pedidos">Meus pedidos</a>
+        <form action="/auth/logout?area=cliente" method="post">
+          <button class="login-link" type="submit">Sair</button>
+        </form>
+      } @else {
+        <a class="login-link" routerLink="/cliente/login">Entrar</a>
+      }
     </div>
   </header>
 
@@ -22,13 +29,17 @@
   </section>
 
   <section class="catalog-body">
+    @if (erroReserva()) { <p role="alert">{{ erroReserva() }}</p> }
     <form class="filter-panel" [formGroup]="filtros" (ngSubmit)="consultar()" aria-label="Filtrar veículos">
       <label>Modelo<input formControlName="modelo" placeholder="Todos os modelos"></label>
       <label>Ano-modelo<input type="number" min="1886" max="2200" formControlName="anoModelo" placeholder="Todos os anos"></label>
       <label>Marca<select formControlName="marcaId"><option value="">Todas as marcas</option>@for (marca of marcas(); track marca.id) {<option [value]="marca.id">{{ marca.nome }}</option>}</select></label>
+      <label>Preço mínimo (R$)<input type="number" min="0" step="0.01" formControlName="precoMinimo" placeholder="Sem mínimo"></label>
+      <label>Preço máximo (R$)<input type="number" min="0" step="0.01" formControlName="precoMaximo" placeholder="Sem máximo"></label>
       <button class="search-button" type="submit" [disabled]="carregando()"><span aria-hidden="true">⌕</span> Buscar</button>
       @if (filtros.dirty) { <button class="clear-button" type="button" (click)="limparFiltros()">Limpar</button> }
     </form>
+    @if (erroFiltro()) { <p role="alert">{{ erroFiltro() }}</p> }
 
     <div class="section-heading"><div><h2>Modelos disponíveis</h2><p>Veículos disponíveis para conhecer na loja.</p></div><span class="count">{{ veiculos().length }} {{ veiculos().length === 1 ? 'veículo' : 'veículos' }}</span></div>
 
@@ -46,6 +57,8 @@
                 <h3>{{ veiculo.modelo }}</h3>
                 <p class="details">{{ veiculo.descricao }} · {{ veiculo.cor }}</p>
                 <div class="card-bottom"><strong class="price">{{ veiculo.valorVenda | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}</strong><span class="available"><i></i>{{ veiculo.status === 'DISPONIVEL' ? 'Disponível' : veiculo.status.toLocaleLowerCase('pt-BR') }}</span></div>
+                <a class="details-link" [routerLink]="['/loja/veiculos', veiculo.id]">Ver detalhes <span class="sr-only">de {{ veiculo.marca }} {{ veiculo.modelo }}</span></a>
+                <button class="search-button" type="button" [disabled]="reservando()" (click)="reservar(veiculo.id)">Reservar veículo</button>
               </div>
             </article>
           }

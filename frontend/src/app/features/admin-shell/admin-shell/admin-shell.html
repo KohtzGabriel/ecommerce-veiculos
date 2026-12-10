@@ -1,4 +1,3 @@
-<p>admin-shell works!</p>
 <div class="admin-app" [class.nav-open]="menuAberto()">
   <button class="scrim" type="button" aria-label="Fechar menu" (click)="menuAberto.set(false)"></button>
   <aside class="sidebar" aria-label="Navegação administrativa">
@@ -22,7 +21,12 @@
     <header class="topbar">
       <button class="menu-toggle" type="button" aria-label="Abrir menu" (click)="menuAberto.set(true)">☰</button>
       <div class="crumb"><span>MOTORE</span><span class="crumb-sep">/</span><span>Gestão da loja</span></div>
-      <div class="account"><span class="avatar">A</span><span>Administrador</span><button type="button" aria-label="Sair da área administrativa" (click)="sair()">Sair <span aria-hidden="true">↗</span></button></div>
+      <div class="account">
+        <span class="avatar">A</span><span>Administrador</span>
+        <form action="/auth/logout?area=admin" method="post">
+          <button type="submit" aria-label="Sair da área administrativa">Sair <span aria-hidden="true">↗</span></button>
+        </form>
+      </div>
     </header>
     <main class="page-content"><router-outlet /></main>
   </section>

@@ -1,0 +1,21 @@
+<header class="topbar"><a class="brand" routerLink="/loja">MOTORE</a><nav aria-label="Principal"><a routerLink="/loja">Veículos</a><a routerLink="/meus-pedidos">Meus pedidos</a></nav></header>
+<main class="content">
+  <a class="back" routerLink="/loja">← Voltar ao catálogo</a>
+  @if (carregando()) { <p role="status">Carregando veículo…</p> }
+  @else if (veiculo(); as carro) {
+    <div class="layout">
+      <figure><img [src]="imagem(carro.id)" alt="Imagem ilustrativa de veículo"><figcaption>Imagem ilustrativa</figcaption></figure>
+      <section aria-labelledby="titulo">
+        <p class="eyebrow">{{ carro.marca }} · {{ carro.anoModelo }}</p>
+        <h1 id="titulo">{{ carro.modelo }}</h1>
+        <p class="description">{{ carro.descricao }}</p>
+        <p class="available">● Disponível</p>
+        <p class="price">{{ carro.valorVenda | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}</p>
+        <dl><div><dt>Ano de fabricação</dt><dd>{{ carro.anoFabricacao }}</dd></div><div><dt>Ano-modelo</dt><dd>{{ carro.anoModelo }}</dd></div><div><dt>Cor</dt><dd>{{ carro.cor }}</dd></div></dl>
+        @if (erro()) { <p role="alert" class="error">{{ erro() }}</p> }
+        <button type="button" (click)="reservar()" [disabled]="reservando() || sessaoCarregando()">{{ reservando() ? 'Reservando…' : 'Reservar veículo' }}</button>
+        <p class="hint">A reserva fica disponível por até três dias, enquanto o pedido estiver sem pagamento.</p>
+      </section>
+    </div>
+  } @else { <p role="alert" class="error">{{ erro() }}</p> }
+</main>

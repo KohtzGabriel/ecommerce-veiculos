@@ -8,81 +8,42 @@ describe('AuthService', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
-    sessionStorage.clear();
     TestBed.configureTestingModule({
-      providers: [AuthService, provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
     });
-    auth = TestBed.inject(AuthService);
+    sessionStorage.clear();
     http = TestBed.inject(HttpTestingController);
   });
 
   afterEach(() => http.verify());
 
-  it('salva JWT e perfil na sessão após autenticação', () => {
-    auth.login({ login: 'admin@example.com', senha: 'uma-senha-valida' }, 'ADMINISTRADOR').subscribe();
-    const request = http.expectOne('http://localhost:8081/auth/login');
-    expect(request.request.method).toBe('POST');
-    request.flush({
-      accessToken: 'jwt-de-teste',
-      tokenType: 'Bearer',
-      expiresAt: '2099-01-01T00:00:00Z',
-      roles: ['ADMINISTRADOR'],
-    });
-
-    expect(auth.isAuthenticated()).toBe(true);
-    expect(auth.hasRole('ADMINISTRADOR')).toBe(true);
-    expect(sessionStorage.getItem('tp2.auth.session')).toContain('jwt-de-teste');
-  });
-
-  it('restaura a sessão persistida ao recriar o serviço', () => {
+  it('recupera a sessão da API e descarta o token que a versão anterior persistia', () => {
     sessionStorage.setItem('tp2.auth.session', JSON.stringify({
-      accessToken: 'jwt-persistido',
-      tokenType: 'Bearer',
-      expiresAt: '2099-01-01T00:00:00Z',
-      roles: ['CLIENTE'],
+      accessToken: 'jwt-antigo', expiresAt: '2099-01-01T00:00:00Z', roles: ['ADMINISTRADOR'],
     }));
+    auth = TestBed.inject(AuthService);
 
-    TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: [AuthService] });
-    const reloadedAuth = TestBed.inject(AuthService);
+    expect(auth.session()).toBeNull();
+    auth.loadSession().subscribe();
+    const request = http.expectOne('/auth/me');
+    expect(request.request.method).toBe('GET');
+    expect(request.request.headers.has('Authorization')).toBe(false);
+    request.flush({ id: 21, email: 'cliente@example.com', nome: 'Cliente', roles: ['CLIENTE'] });
 
-    expect(reloadedAuth.isAuthenticated()).toBe(true);
-    expect(reloadedAuth.hasRole('CLIENTE')).toBe(true);
-  });
-
-  it('rejeita perfil incompatível e não mantém uma sessão anterior', () => {
-    sessionStorage.setItem('tp2.auth.session', JSON.stringify({
-      accessToken: 'admin-antigo', tokenType: 'Bearer', expiresAt: '2099-01-01T00:00:00Z', roles: ['ADMINISTRADOR'],
-    }));
-    TestBed.resetTestingModule();
-    TestBed.configureTestingModule({
-      providers: [AuthService, provideHttpClient(), provideHttpClientTesting()],
-    });
-    const currentAuth = TestBed.inject(AuthService);
-    const currentHttp = TestBed.inject(HttpTestingController);
-    let failed = false;
-    currentAuth.login({ login: 'cliente@example.com', senha: 'senha' }, 'CLIENTE')
-      .subscribe({ error: () => { failed = true; } });
-    currentHttp.expectOne('http://localhost:8081/auth/login').flush({
-      accessToken: 'admin-jwt', tokenType: 'Bearer', expiresAt: '2099-01-01T00:00:00Z', roles: ['ADMINISTRADOR'],
-    });
-
-    expect(failed).toBe(true);
-    expect(currentAuth.isAuthenticated()).toBe(false);
+    expect(auth.session()?.id).toBe(21);
+    expect(auth.hasRole('CLIENTE')).toBe(true);
+    expect(auth.hasRole('ADMINISTRADOR')).toBe(false);
     expect(sessionStorage.getItem('tp2.auth.session')).toBeNull();
-    currentHttp.verify();
   });
 
-  it('remove token e sessão ao encerrar', () => {
-    sessionStorage.setItem('tp2.auth.session', JSON.stringify({
-      accessToken: 'jwt', tokenType: 'Bearer', expiresAt: '2099-01-01T00:00:00Z', roles: ['CLIENTE'],
-    }));
-    TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: [AuthService] });
-    const reloadedAuth = TestBed.inject(AuthService);
-    reloadedAuth.logout();
+  it('limpa a sessão em memória quando a API informa que a sessão expirou', () => {
+    auth = TestBed.inject(AuthService);
+    auth.loadSession().subscribe();
+    http.expectOne('/auth/me').flush({ id: 1, email: 'admin@example.com', nome: 'Admin', roles: ['ADMINISTRADOR'] });
 
-    expect(sessionStorage.getItem('tp2.auth.session')).toBeNull();
-    expect(reloadedAuth.isAuthenticated()).toBe(false);
+    auth.loadSession().subscribe((session) => expect(session).toBeNull());
+    http.expectOne('/auth/me').flush(null, { status: 401, statusText: 'Unauthorized' });
+
+    expect(auth.session()).toBeNull();
   });
 });

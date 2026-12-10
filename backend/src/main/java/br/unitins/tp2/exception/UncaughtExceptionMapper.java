@@ -27,7 +27,7 @@ public class UncaughtExceptionMapper implements ExceptionMapper<Throwable> {
     @Override
     public Response toResponse(Throwable t) {
         // Log completo do erro (stacktrace) no servidor
-        LOG.errorf(t, "Erro inesperado em %s", (uriInfo != null ? uriInfo.getRequestUri() : "<no-uri>"));
+        LOG.errorf(t, "Erro inesperado em %s", (uriInfo != null ? uriInfo.getPath() : "<no-uri>"));
 
         Problem p = new Problem();
         p.type = baseUrl + "/errors/unexpected-error";

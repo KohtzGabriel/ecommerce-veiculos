@@ -6,8 +6,6 @@ import java.util.Set;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 import br.unitins.tp2.model.converterjpa.PerfilConverter;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -23,10 +21,8 @@ public class Usuario extends DefaultEntity {
     @Column(length = 120, nullable = false, unique = true)
     private String login;
 
-    // Deve armazenar o hash da senha, nunca a senha em texto puro.
-    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
-    @Column(length = 255, nullable = false)
-    private String senha;
+    @Column(name = "keycloak_id", length = 255, unique = true)
+    private String keycloakId;
 
     @OneToOne(fetch = FetchType.LAZY, optional = false, cascade = { CascadeType.PERSIST, CascadeType.MERGE })
     @JoinColumn(name = "pessoa_id", nullable = false, unique = true)
@@ -49,12 +45,12 @@ public class Usuario extends DefaultEntity {
         this.login = login;
     }
 
-    public String getSenha() {
-        return senha;
+    public String getKeycloakId() {
+        return keycloakId;
     }
 
-    public void setSenha(String senha) {
-        this.senha = senha;
+    public void setKeycloakId(String keycloakId) {
+        this.keycloakId = keycloakId;
     }
 
     public Pessoa getPessoa() {

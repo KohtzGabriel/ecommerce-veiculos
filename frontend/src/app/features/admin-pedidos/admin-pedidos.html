@@ -1,0 +1,20 @@
+<section class="page">
+  <p class="breadcrumb">PAINEL DE CONTROLE / PEDIDOS</p>
+  <h1>Gestão de pedidos</h1>
+  <p class="intro">Acompanhe reservas, valores e prazos dos clientes.</p>
+  @if (mensagem()) { <p role="status">{{ mensagem() }}</p> }
+  <div class="panel">
+    <div class="filters">
+      <label>Buscar pedido, cliente ou veículo<input type="search" [value]="busca()" (input)="busca.set($any($event.target).value)" placeholder="Digite sua busca"></label>
+      <label>Situação<select [value]="filtroEstado()" (change)="filtroEstado.set($any($event.target).value)"><option value="">Todas as situações</option><option value="AGUARDANDO_PAGAMENTO">Aguardando pagamento</option><option value="PAGO_SIMULADO">Pagamento simulado confirmado</option><option value="CANCELADO">Cancelado</option><option value="EXPIRADO">Expirado</option></select></label>
+    </div>
+    @if (carregando()) { <p role="status">Carregando pedidos…</p> }
+    @else if (erro()) { <div role="alert">Não foi possível carregar os pedidos. <button type="button" (click)="carregar()">Tentar novamente</button></div> }
+    @else if (filtrados().length === 0) { <p>Nenhum pedido encontrado para os filtros selecionados.</p> }
+    @else {
+      <div class="table-scroll"><table><thead><tr><th scope="col">Pedido</th><th scope="col">Cliente</th><th scope="col">Veículo</th><th scope="col">Reserva até</th><th scope="col">Valor</th><th scope="col">Situação</th><th scope="col">Ação</th></tr></thead>
+        <tbody>@for (pedido of filtrados(); track pedido.id) { <tr><td>#{{ pedido.id }}</td><td>{{ pedido.clienteNome }}</td><td>{{ pedido.marca }} {{ pedido.modelo }}</td><td>{{ pedido.expiraEm | date:'dd/MM/yyyy HH:mm' }}</td><td>{{ pedido.preco | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}</td><td>{{ estado(pedido.estado) }} @if(pedido.formaPagamento) { · {{ pedido.formaPagamento }} }</td><td>@if(pedido.estado === 'AGUARDANDO_PAGAMENTO' && (pedido.formaPagamento === 'PIX' || pedido.formaPagamento === 'BOLETO')) { <button type="button" [disabled]="confirmando() !== null" (click)="confirmar(pedido)">Confirmar simulação</button> }</td></tr> }</tbody>
+      </table></div>
+    }
+  </div>
+</section>

@@ -1,51 +1,44 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { HttpErrorResponse } from '@angular/common/http';
-import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { AuthRole } from '../../core/auth/auth.models';
-import { AuthService } from '../../core/auth/auth.service';
+import { NgOptimizedImage } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 
 @Component({
   selector: 'app-login',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [NgOptimizedImage, RouterLink],
   templateUrl: './login.html',
   styleUrl: './login.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LoginPage {
-  private readonly fb = inject(NonNullableFormBuilder);
-  private readonly auth = inject(AuthService);
-  private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly query = toSignal(this.route.queryParamMap, { requireSync: true });
 
-  readonly role = this.route.snapshot.data['role'] as AuthRole;
-  readonly isAdmin = this.role === 'ADMINISTRADOR';
-  readonly enviando = signal(false);
-  readonly erro = signal('');
-  readonly form = this.fb.group({
-    login: ['', [Validators.required, Validators.email, Validators.maxLength(120)]],
-    senha: ['', [Validators.required, Validators.minLength(1)]],
+  readonly isAdmin = this.route.snapshot.data['role'] === 'ADMINISTRADOR';
+  readonly corrigirCadastro = computed(() => !this.isAdmin && this.query().get('erro') === 'cadastro-dados');
+  readonly loginUrl = computed(() => {
+    const params = new URLSearchParams({ area: this.isAdmin ? 'admin' : 'cliente' });
+    const returnTo = this.query().get('returnTo');
+    const returnPath = returnTo?.split(/[?#]/, 1)[0];
+    if (returnTo && (this.isAdmin
+      ? returnPath?.startsWith('/admin/') && returnPath !== '/admin/login'
+      : returnPath === '/loja' || returnPath === '/minha-conta' || returnPath === '/meus-pedidos' || returnPath?.startsWith('/meus-pedidos/'))) {
+      params.set('returnTo', returnTo);
+    }
+    return `/auth/login?${params}`;
   });
-
-  entrar(): void {
-    this.erro.set('');
-    this.form.markAllAsTouched();
-    if (this.form.invalid || this.enviando()) return;
-
-    this.enviando.set(true);
-    this.auth.login(this.form.getRawValue(), this.role).subscribe({
-      next: () => {
-        this.enviando.set(false);
-        void this.router.navigateByUrl(this.isAdmin ? '/admin/home' : '/loja');
-      },
-      error: (error: unknown) => {
-        this.enviando.set(false);
-        this.erro.set(error instanceof HttpErrorResponse && error.status === 401
-          ? 'Login ou senha inválidos.'
-          : error instanceof Error && error.message.includes('acesso')
-            ? error.message
-            : 'Não foi possível entrar agora. Tente novamente.');
-      },
-    });
-  }
+  readonly erro = computed(() => {
+    switch (this.query().get('erro')) {
+      case 'sem-perfil':
+        return 'Esta conta não tem acesso a esta área.';
+      case 'cadastro-dados':
+        return 'Revise os dados desta conta para concluir o cadastro.';
+      case 'cadastro':
+        return 'Não foi possível concluir o cadastro. Se você já criou a conta, entre novamente para continuar.';
+      case 'autenticacao':
+        return 'Não foi possível entrar. Tente novamente.';
+      default:
+        return '';
+    }
+  });
 }

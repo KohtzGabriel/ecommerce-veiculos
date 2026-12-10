@@ -19,6 +19,7 @@ import br.unitins.tp2.model.StatusVeiculo;
 import br.unitins.tp2.model.Telefone;
 import br.unitins.tp2.model.Usuario;
 import br.unitins.tp2.model.Veiculo;
+import br.unitins.tp2.repository.UsuarioRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
@@ -30,13 +31,15 @@ import io.quarkus.runtime.StartupEvent;
 public class DemoDataInitializer {
     public static final String ADMIN_LOGIN = "admin@demo.veiculos.local";
     public static final String CLIENT_LOGIN = "cliente@demo.veiculos.local";
-    public static final String ADMIN_PASSWORD = "DemoAdmin@2026";
-    public static final String CLIENT_PASSWORD = "DemoCliente@2026";
-
     @Inject EntityManager entityManager;
-    @Inject SenhaService senhas;
+    @Inject UsuarioRepository usuarios;
+    @Inject KeycloakUsuariosService keycloak;
     @ConfigProperty(name = "app.demo-data.enabled", defaultValue = "false")
     boolean enabled;
+    @ConfigProperty(name = "app.demo-data.admin-password", defaultValue = "DemoAdmin@2026!")
+    String adminPassword;
+    @ConfigProperty(name = "app.demo-data.client-password", defaultValue = "DemoCliente@2026")
+    String clientPassword;
 
     @Transactional
     void onStart(@Observes StartupEvent ignored) {
@@ -45,21 +48,34 @@ public class DemoDataInitializer {
 
     @Transactional
     public void seedIfNeeded() {
-        if (!enabled || demoAdminExists()) return;
+        if (!enabled) return;
+        removerCredenciaisLegadas();
 
-        PessoaFisica administrador = pessoaFisica(
-                "Administrador Demonstração", ADMIN_LOGIN, "52998224725", "630000000", "77001000");
-        criarUsuario(administrador, ADMIN_LOGIN, ADMIN_PASSWORD, Perfil.ADMINISTRADOR);
+        Usuario adminExistente = usuarios.findByLogin(ADMIN_LOGIN);
+        Usuario clienteExistente = usuarios.findByLogin(CLIENT_LOGIN);
+        boolean primeiraCarga = adminExistente == null && clienteExistente == null
+                && entityManager.createQuery("select count(a) from Adicional a where a.codigo = 'DEMO-TAP-001'", Long.class)
+                        .getSingleResult() == 0;
+        if (adminExistente == null) {
+            PessoaFisica administrador = pessoaFisica(
+                    "Administrador Demonstração", ADMIN_LOGIN, "52998224725", "630000000", "77001000");
+            adminExistente = criarUsuario(administrador, ADMIN_LOGIN, Perfil.ADMINISTRADOR);
+        }
+        if (clienteExistente == null) {
+            PessoaFisica pessoaCliente = pessoaFisica(
+                    "Cliente Demonstração", CLIENT_LOGIN, "11144477735", "630000001", "77020000");
+            entityManager.persist(pessoaCliente);
 
-        PessoaFisica pessoaCliente = pessoaFisica(
-                "Cliente Demonstração", CLIENT_LOGIN, "11144477735", "630000001", "77020000");
-        entityManager.persist(pessoaCliente);
+            Cliente cliente = new Cliente();
+            cliente.setPessoa(pessoaCliente);
+            cliente.setAtivo(true);
+            entityManager.persist(cliente);
+            clienteExistente = criarUsuario(pessoaCliente, CLIENT_LOGIN, Perfil.CLIENTE);
+        }
 
-        Cliente cliente = new Cliente();
-        cliente.setPessoa(pessoaCliente);
-        cliente.setAtivo(true);
-        entityManager.persist(cliente);
-        criarUsuario(pessoaCliente, CLIENT_LOGIN, CLIENT_PASSWORD, Perfil.CLIENTE);
+        vincularIdentidade(adminExistente, adminPassword);
+        vincularIdentidade(clienteExistente, clientPassword);
+        if (!primeiraCarga) return;
 
         PessoaJuridica pessoaFornecedor = new PessoaJuridica();
         pessoaFornecedor.setNome("Fornecedor Demonstração");
@@ -97,10 +113,21 @@ public class DemoDataInitializer {
         entityManager.flush();
     }
 
-    private boolean demoAdminExists() {
-        return entityManager.createQuery("select count(u) from Usuario u where u.login = :login", Long.class)
-                .setParameter("login", ADMIN_LOGIN)
-                .getSingleResult() > 0;
+    private void removerCredenciaisLegadas() {
+        var coluna = entityManager.createNativeQuery("""
+                SELECT is_nullable FROM information_schema.columns
+                WHERE table_schema = current_schema() AND lower(table_name) = 'usuario' AND lower(column_name) = 'senha'
+                """).getResultList();
+        if (coluna.isEmpty()) {
+            return;
+        }
+        if ("NO".equals(coluna.getFirst())) {
+            entityManager.createNativeQuery("ALTER TABLE usuario ALTER COLUMN senha DROP NOT NULL").executeUpdate();
+        }
+        entityManager.createNativeQuery("UPDATE usuario SET senha = NULL WHERE senha IS NOT NULL AND login IN (?1, ?2)")
+                .setParameter(1, ADMIN_LOGIN)
+                .setParameter(2, CLIENT_LOGIN)
+                .executeUpdate();
     }
 
     private PessoaFisica pessoaFisica(String nome, String email, String cpf, String telefone, String cep) {
@@ -131,14 +158,28 @@ public class DemoDataInitializer {
         return endereco;
     }
 
-    private void criarUsuario(PessoaFisica pessoa, String login, String senha, Perfil perfil) {
+    private Usuario criarUsuario(PessoaFisica pessoa, String login, Perfil perfil) {
         Usuario usuario = new Usuario();
         usuario.setPessoa(pessoa);
         usuario.setLogin(login);
-        usuario.setSenha(senhas.gerarHash(login, senha));
         usuario.setAtivo(true);
         usuario.setPerfis(Set.of(perfil));
         entityManager.persist(usuario);
+        return usuario;
+    }
+
+    private void vincularIdentidade(Usuario usuario, String senha) {
+        if (usuario.getKeycloakId() != null) {
+            return;
+        }
+        String login = usuario.getLogin();
+        var existente = keycloak.buscarPorLogin(login);
+        if (existente.isPresent()) {
+            usuario.setKeycloakId(existente.get());
+            keycloak.atualizar(existente.get(), usuario.isAtivo(), usuario.getPerfis(), null);
+            return;
+        }
+        usuario.setKeycloakId(keycloak.criar(login, usuario.getPessoa().getNome(), senha, usuario.getPerfis()));
     }
 
     private Marca marca(String nome) {

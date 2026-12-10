@@ -1,6 +1,5 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { AuthService } from '../../../core/auth/auth.service';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 @Component({
   selector: 'app-admin-shell',
@@ -10,11 +9,10 @@ import { AuthService } from '../../../core/auth/auth.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AdminShell {
-  private readonly auth = inject(AuthService);
-  private readonly router = inject(Router);
   readonly menuAberto = signal(false);
   readonly links = [
     { label: 'Visão geral', path: '/admin/home', icon: '⌂' },
+    { label: 'Pedidos', path: '/admin/pedidos', icon: '▤' },
     { label: 'Pessoas', path: '/admin/pessoas', icon: '♙' },
     { label: 'Clientes', path: '/admin/clientes', icon: '◎' },
     { label: 'Usuários', path: '/admin/usuarios', icon: '♧' },
@@ -24,9 +22,4 @@ export class AdminShell {
     { label: 'Notas fiscais', path: '/admin/notas-fiscais', icon: '▤' },
     { label: 'Endereços', path: '/admin/enderecos', icon: '⌖' },
   ];
-
-  sair(): void {
-    this.auth.logout();
-    void this.router.navigateByUrl('/admin/login');
-  }
 }

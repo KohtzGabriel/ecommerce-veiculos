@@ -3,6 +3,7 @@ package br.unitins.tp2.model;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.Set;
 
@@ -16,6 +17,15 @@ import org.junit.jupiter.api.Test;
 import br.unitins.tp2.model.converterjpa.PerfilConverter;
 
 class UsuarioMappingTest {
+
+    @Test
+    void deveVincularIdentidadeKeycloakSemCampoDeSenha() throws Exception {
+        var campo = Usuario.class.getDeclaredField("keycloakId");
+        var coluna = campo.getAnnotation(jakarta.persistence.Column.class);
+        assertEquals("keycloak_id", coluna.name());
+        assertEquals(true, coluna.unique());
+        assertThrows(NoSuchFieldException.class, () -> Usuario.class.getDeclaredField("senha"));
+    }
 
     @Test
     @SuppressWarnings("unchecked")

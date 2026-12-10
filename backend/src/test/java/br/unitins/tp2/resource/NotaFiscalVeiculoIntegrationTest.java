@@ -9,9 +9,38 @@ import org.junit.jupiter.api.Test;
 
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
+import io.quarkus.narayana.jta.QuarkusTransaction;
+import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
+import br.unitins.tp2.model.Veiculo;
+import br.unitins.tp2.model.StatusVeiculo;
 
 @QuarkusTest
 class NotaFiscalVeiculoIntegrationTest {
+    @Inject EntityManager entityManager;
+
+    @Test
+    @TestSecurity(user = "admin", roles = "ADMINISTRADOR")
+    void reservaImpedeNotaDeSaidaEExclusaoDaEntrada() {
+        String sufixo = UUID.randomUUID().toString();
+        int marcaId = criarMarca(sufixo);
+        int fornecedorId = criarFornecedor(sufixo);
+        int notaEntrada = inserirEntrada(sufixo, fornecedorId, marcaId);
+        int veiculoId = given().queryParam("modelo", "Modelo-" + sufixo)
+                .get("/admin/veiculos").then().statusCode(200).extract().path("[0].id");
+        int clienteId = criarCliente(sufixo);
+        QuarkusTransaction.requiringNew().run(() ->
+                entityManager.find(Veiculo.class, (long) veiculoId).setStatus(StatusVeiculo.RESERVADO));
+
+        given().contentType("application/json").body("""
+                {"numero":"SR-%s","serie":"1","dataEmissao":"2026-01-15","entrada":false,
+                 "clienteId":%d,"itens":[{"produtoId":%d,"quantidade":1,"valorUnitario":12000.00}]}
+                """.formatted(sufixo, clienteId, veiculoId))
+                .post("/admin/notas-fiscais").then().statusCode(409);
+        given().delete("/admin/notas-fiscais/{id}", notaEntrada).then().statusCode(409);
+        given().get("/admin/veiculos/{id}", veiculoId).then().statusCode(200)
+                .body("status", equalTo("RESERVADO"));
+    }
     @Test
     @TestSecurity(user = "admin", roles = "ADMINISTRADOR")
     void entradaCadastraCarroSaidaVendeEExclusoesRevertemEstoque() {

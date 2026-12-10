@@ -4,12 +4,15 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
 
+import org.jboss.logging.Logger;
+
 import br.unitins.tp2.dto.UsuarioRequestDTO;
 import br.unitins.tp2.dto.UsuarioUpdateDTO;
 import br.unitins.tp2.dto.UsuarioResponseDTO;
 import br.unitins.tp2.dto.PageResponse;
 import br.unitins.tp2.mapper.TelefoneMapper;
 import br.unitins.tp2.mapper.UsuarioResponseMapper;
+import br.unitins.tp2.exception.ResourceConflictException;
 import br.unitins.tp2.exception.ResourceNotFoundException;
 import br.unitins.tp2.exception.ValidationException;
 import br.unitins.tp2.model.Perfil;
@@ -25,6 +28,8 @@ import jakarta.transaction.Transactional;
 @ApplicationScoped
 public class UsuarioServiceImpl implements UsuarioService {
 
+    private static final Logger LOG = Logger.getLogger(UsuarioServiceImpl.class);
+
     @Inject
     UsuarioRepository usuarioRepository;
 
@@ -32,7 +37,7 @@ public class UsuarioServiceImpl implements UsuarioService {
     PessoaRepository pessoaRepository;
 
     @Inject
-    SenhaService senhaService;
+    KeycloakUsuariosService keycloak;
 
     @Override
     @Transactional
@@ -76,21 +81,29 @@ public class UsuarioServiceImpl implements UsuarioService {
     public UsuarioResponseDTO update(long id, UsuarioUpdateDTO dto) {
         Usuario usuario = buscarUsuarioOuFalhar(id);
         Set<Perfil> perfis = validarPerfis(dto.perfis());
-        if (dto.senha() != null) {
-            if (dto.senha().isBlank()) {
-                throw ValidationException.of("senha", "A senha não pode conter apenas espaços.");
-            }
-            usuario.setSenha(senhaService.gerarHash(usuario.getPessoa().getEmail(), dto.senha()));
+        if (dto.senha() != null && dto.senha().isBlank()) {
+            throw ValidationException.of("senha", "A senha não pode conter apenas espaços.");
         }
+        if (usuario.getKeycloakId() == null) {
+            throw new ResourceConflictException("Essa conta precisa ser vinculada ao Keycloak antes de ser alterada.");
+        }
+
         usuario.setAtivo(dto.ativo());
         usuario.setPerfis(perfis);
+        usuarioRepository.flush();
+        keycloak.atualizar(usuario.getKeycloakId(), dto.ativo(), perfis, dto.senha());
         return UsuarioResponseMapper.toResponse(usuario);
     }
 
     @Override
     @Transactional
     public void delete(long id) {
-        usuarioRepository.delete(buscarUsuarioOuFalhar(id));
+        Usuario usuario = buscarUsuarioOuFalhar(id);
+        usuarioRepository.delete(usuario);
+        usuarioRepository.flush();
+        if (usuario.getKeycloakId() != null) {
+            keycloak.excluir(usuario.getKeycloakId());
+        }
     }
 
     private Usuario buscarUsuarioOuFalhar(long id) {
@@ -127,13 +140,7 @@ public class UsuarioServiceImpl implements UsuarioService {
             throw ValidationException.of("email", "Já existe uma pessoa cadastrada com esse e-mail.");
         }
 
-        if (pessoa == null) {
-            pessoa = new PessoaFisica();
-        }
-
-        aplicarDados(pessoa, dto);
-
-        String email = pessoa.getEmail();
+        String email = dto.email();
         if (email == null || email.isBlank() || email.length() > 120) {
             throw ValidationException.of("email", "A pessoa deve possuir um e-mail válido de até 120 caracteres.");
         }
@@ -142,14 +149,29 @@ public class UsuarioServiceImpl implements UsuarioService {
         }
 
         Set<Perfil> perfis = validarPerfis(dto.perfis());
+        if (pessoa == null) {
+            pessoa = new PessoaFisica();
+        }
+        aplicarDados(pessoa, dto);
 
         Usuario usuario = new Usuario();
         usuario.setPessoa(pessoa);
         usuario.setLogin(email);
-        usuario.setSenha(senhaService.gerarHash(email, dto.senha()));
         usuario.setPerfis(perfis);
         usuario.setAtivo(true);
         usuarioRepository.persistAndFlush(usuario);
+        String keycloakId = keycloak.criar(email, pessoa.getNome(), dto.senha(), perfis);
+        try {
+            usuario.setKeycloakId(keycloakId);
+            usuarioRepository.flush();
+        } catch (RuntimeException e) {
+            try {
+                keycloak.excluir(keycloakId);
+            } catch (RuntimeException ignorada) {
+                LOG.warn("Não foi possível limpar a identidade da conta após falha de gravação.");
+            }
+            throw e;
+        }
         return usuario;
     }
 

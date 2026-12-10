@@ -1,0 +1,15 @@
+<main class="page"><nav aria-label="Navegação"><a routerLink="/loja">← Veículos</a> <a routerLink="/meus-pedidos">Meus pedidos</a></nav>
+<h1>Minha conta</h1><p>Consulte e atualize seus dados de contato e endereço.</p>
+@if (erro()) { <p role="alert" class="error">{{ erro() }}</p> } @if (sucesso()) { <p role="status" class="success">{{ sucesso() }}</p> }
+@if (carregando()) { <p role="status">Carregando seus dados…</p> } @else if (!email()) { <button type="button" (click)="carregar()">Tentar novamente</button> }
+@else { <form [formGroup]="form" (ngSubmit)="salvar()"><section><h2>Dados pessoais</h2><div class="grid">
+<label>Nome completo<input formControlName="nome" autocomplete="name" required maxlength="120"></label>
+<label>E-mail<input [value]="email()" type="email" readonly></label><label>CPF<input [value]="cpf()" readonly></label></div>
+<p class="note">E-mail e CPF são dados de identificação e não podem ser alterados nesta tela.</p></section>
+<section formGroupName="endereco"><h2>Endereço</h2><div class="grid">
+<label>CEP (somente números)<input formControlName="cep" inputmode="numeric" autocomplete="postal-code" maxlength="8" required></label>
+<label>Logradouro<input formControlName="logradouro" autocomplete="address-line1" required maxlength="120"></label><label>Número<input formControlName="numero" required maxlength="20"></label>
+<label>Complemento<input formControlName="complemento" autocomplete="address-line2" maxlength="120"></label><label>Bairro<input formControlName="bairro" required maxlength="80"></label>
+<label>Cidade<input formControlName="cidade" autocomplete="address-level2" required maxlength="80"></label><label>Estado (UF)<input formControlName="estado" maxlength="2" autocomplete="address-level1" required></label>
+</div></section><div class="actions"><a routerLink="/loja">Cancelar</a><button type="submit" [disabled]="salvando()">{{ salvando() ? 'Salvando…' : 'Salvar alterações' }}</button></div></form> }
+</main>

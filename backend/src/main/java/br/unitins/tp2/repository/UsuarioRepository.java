@@ -2,6 +2,7 @@ package br.unitins.tp2.repository;
 
 import br.unitins.tp2.model.Usuario;
 import java.util.List;
+import java.util.Optional;
 import io.quarkus.hibernate.orm.panache.PanacheRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 
@@ -32,6 +33,11 @@ public class UsuarioRepository implements PanacheRepository<Usuario> {
 
     public Usuario findByLogin(String login) {
         return find("lower(login) = lower(?1)", login).firstResult();
+    }
+
+    public Optional<Usuario> findByKeycloakId(String keycloakId) {
+        return find("select u from Usuario u join fetch u.pessoa where u.keycloakId = ?1", keycloakId)
+                .firstResultOptional();
     }
 
     public Usuario findByPessoaId(Long pessoaId) {

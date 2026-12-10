@@ -2,7 +2,10 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { of } from 'rxjs';
 import { roleGuard } from './auth.guards';
+import { AuthSession } from './auth.models';
+import { AuthService } from './auth.service';
 
 @Component({ template: '<h1>restricted</h1>' })
 class RestrictedPage {}
@@ -14,41 +17,41 @@ class LoginPage {}
 class CatalogPage {}
 
 describe('roleGuard', () => {
-  beforeEach(() => sessionStorage.clear());
-
-  async function openAdminRoute() {
+  async function openAdminRoute(session: AuthSession | null) {
     TestBed.configureTestingModule({
       imports: [RestrictedPage, LoginPage, CatalogPage],
-      providers: [provideRouter([
-        { path: 'admin/home', component: RestrictedPage, canActivate: [roleGuard], data: { role: 'ADMINISTRADOR' } },
-        { path: 'admin/login', component: LoginPage },
-        { path: 'cliente/login', component: LoginPage },
-        { path: 'loja', component: CatalogPage },
-      ])],
+      providers: [
+        provideRouter([
+          { path: 'admin/home', component: RestrictedPage, canActivate: [roleGuard], data: { role: 'ADMINISTRADOR' } },
+          { path: 'admin/login', component: LoginPage },
+          { path: 'cliente/login', component: LoginPage },
+          { path: 'loja', component: CatalogPage },
+        ]),
+        { provide: AuthService, useValue: { loadSession: () => of(session) } },
+      ],
     });
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/admin/home');
-    return { harness, router: TestBed.inject(Router) };
+    return TestBed.inject(Router);
   }
 
-  it('redireciona para login quando não há token', async () => {
-    const { router } = await openAdminRoute();
-    expect(router.url).toBe('/admin/login');
+  it('redireciona para login com destino de retorno quando não há sessão', async () => {
+    const router = await openAdminRoute(null);
+    expect(router.parseUrl(router.url).queryParams['returnTo']).toBe('/admin/home');
+    expect(router.url.split('?')[0]).toBe('/admin/login');
   });
 
   it('redireciona cliente para o mostruário ao acessar gestão', async () => {
-    sessionStorage.setItem('tp2.auth.session', JSON.stringify({
-      accessToken: 'cliente-token', tokenType: 'Bearer', expiresAt: '2099-01-01T00:00:00Z', roles: ['CLIENTE'],
-    }));
-    const { router } = await openAdminRoute();
+    const router = await openAdminRoute({
+      id: 2, email: 'cliente@example.com', nome: 'Cliente', roles: ['CLIENTE'],
+    });
     expect(router.url).toBe('/loja');
   });
 
   it('permite acesso ao administrador autenticado', async () => {
-    sessionStorage.setItem('tp2.auth.session', JSON.stringify({
-      accessToken: 'admin-token', tokenType: 'Bearer', expiresAt: '2099-01-01T00:00:00Z', roles: ['ADMINISTRADOR'],
-    }));
-    const { router } = await openAdminRoute();
+    const router = await openAdminRoute({
+      id: 1, email: 'admin@example.com', nome: 'Admin', roles: ['ADMINISTRADOR'],
+    });
     expect(router.url).toBe('/admin/home');
   });
 });

@@ -28,4 +28,8 @@ public class PessoaRepository implements PanacheRepository<Pessoa> {
 
         return find("email = ?1 and id <> ?2", email, idPessoa).firstResult();
     }
+
+    public boolean possuiEmailIgnoreCase(String email) {
+        return count("lower(email) = lower(?1)", email) > 0;
+    }
 }

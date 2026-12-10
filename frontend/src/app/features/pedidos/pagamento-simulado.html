@@ -1,0 +1,24 @@
+<main class="page">
+  <a routerLink="/meus-pedidos">← Voltar aos pedidos</a>
+  <h1>Pagamento da reserva</h1>
+  <p class="alert">Ambiente de simulação: nenhum pagamento real será processado. Não informe dados reais de cartão.</p>
+  <p>Ao confirmar a simulação, o pedido será marcado como pago e o veículo como vendido neste sistema de demonstração. Nenhuma nota fiscal será emitida.</p>
+  @if (erro()) { <p role="alert" class="error">{{ erro() }}</p> }
+  @if (sucesso()) { <p role="status" class="success">{{ sucesso() }}</p> }
+  @if (carregando()) { <p role="status">Carregando pedido…</p> }
+  @if (pedido(); as atual) {
+    <div class="layout">
+      <section><h2>Forma de pagamento simulada</h2>
+        @if (atual.estado === 'AGUARDANDO_PAGAMENTO') {
+          <fieldset><legend>Selecione uma opção</legend>
+            <label><input type="radio" name="forma" value="PIX" [checked]="forma() === 'PIX'" (change)="forma.set('PIX')"> Pix simulado — confirmação pela equipe</label>
+            <label><input type="radio" name="forma" value="BOLETO" [checked]="forma() === 'BOLETO'" (change)="forma.set('BOLETO')"> Boleto simulado — confirmação pela equipe</label>
+            <label><input type="radio" name="forma" value="CARTAO" [checked]="forma() === 'CARTAO'" (change)="forma.set('CARTAO')"> Cartão simulado — aprovação imediata</label>
+          </fieldset>
+          <button type="button" [disabled]="enviando()" (click)="confirmar()">{{ enviando() ? 'Aguarde…' : 'Confirmar simulação' }}</button>
+        } @else { <p>Este pedido não está aguardando pagamento.</p> }
+      </section>
+      <aside><h2>Resumo da reserva</h2><p>{{ atual.marca }} {{ atual.modelo }}</p><p>Pedido #{{ atual.id }}</p><p>Reserva até {{ atual.expiraEm | date:'dd/MM/yyyy HH:mm' }}</p><strong>{{ atual.preco | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}</strong></aside>
+    </div>
+  }
+</main>

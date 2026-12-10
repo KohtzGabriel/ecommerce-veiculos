@@ -29,6 +29,7 @@ class UsuarioServiceTest {
     private final UsuarioServiceImpl service = new UsuarioServiceImpl();
     private final UsuariosEmMemoria usuarios = new UsuariosEmMemoria();
     private final PessoasEmMemoria pessoas = new PessoasEmMemoria();
+    private final IdentidadeStub identidade = new IdentidadeStub();
 
     @BeforeEach
     void preparar() {
@@ -58,11 +59,13 @@ class UsuarioServiceTest {
         pessoas.pessoa.setEnderecoLegado("Rua A");
         service.pessoaRepository = pessoas;
         service.usuarioRepository = usuarios;
-        service.senhaService = new SenhaService();
+        service.keycloak = identidade;
+        identidade.senha = null;
+        identidade.excluido = null;
     }
 
     @Test
-    void deveCadastrarComEmailDaPessoaHashEPerfisSemExporSenha() throws Exception {
+    void deveCadastrarComIdentidadeKeycloakEPerfisSemExporSenha() throws Exception {
         var dto = dto("Ana Maria", "ana.nova@example.com", "12345678901", Set.of(2L));
         Usuario usuario = service.create(dto);
         ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
@@ -74,14 +77,15 @@ class UsuarioServiceTest {
         assertEquals(Set.of(Perfil.CLIENTE), usuario.getPerfis());
         assertTrue(usuario.isAtivo());
         assertSame(usuario, usuarios.persistido);
-        assertTrue(service.senhaService.verificar(usuario.getLogin(), dto.senha(), usuario.getSenha()));
+        assertEquals("identidade-keycloak", usuario.getKeycloakId());
+        assertEquals(dto.senha(), identidade.senha);
         assertEquals(1, pessoas.pessoa.getTelefones().size());
         assertEquals("63", pessoas.pessoa.getTelefones().get(0).getCodigoArea());
         assertFalse(dto.toString().contains(dto.senha()));
 
         var json = objectMapper.writeValueAsString(UsuarioResponseMapper.toResponse(usuario));
         assertFalse(json.contains("senha"));
-        assertFalse(json.contains(usuario.getSenha()));
+        assertFalse(json.contains(dto.senha()));
         assertFalse(objectMapper.writeValueAsString(dto).contains(dto.senha()));
     }
 
@@ -189,11 +193,10 @@ class UsuarioServiceTest {
     @Test
     void deveAtualizarContaSemAlterarSenhaQuandoOmitida() {
         usuarios.porId = service.create(dto(Set.of(2L)));
-        String hashOriginal = usuarios.porId.getSenha();
         var resposta = service.update(1L, new UsuarioUpdateDTO(null, false, Set.of(2L)));
         assertFalse(resposta.ativo());
         assertEquals(Set.of(Perfil.CLIENTE), resposta.perfis());
-        assertEquals(hashOriginal, usuarios.porId.getSenha());
+        assertNull(identidade.senha);
         assertEquals("ana@example.com", resposta.login());
         assertSame(pessoas.pessoa, usuarios.porId.getPessoa());
     }
@@ -210,13 +213,11 @@ class UsuarioServiceTest {
     }
 
     @Test
-    void deveAtualizarHashQuandoSenhaInformada() {
+    void deveAtualizarSenhaNoKeycloakQuandoInformada() {
         usuarios.porId = service.create(dto(Set.of(2L)));
         String novaSenha = "Uma nova senha para teste!";
         service.update(1L, new UsuarioUpdateDTO(novaSenha, true, Set.of(2L)));
-        assertTrue(service.senhaService.verificar("ana@example.com", novaSenha, usuarios.porId.getSenha()));
-        assertFalse(service.senhaService.verificar("ana@example.com", dto(Set.of(2L)).senha(),
-                usuarios.porId.getSenha()));
+        assertEquals(novaSenha, identidade.senha);
     }
 
     @Test
@@ -235,6 +236,7 @@ class UsuarioServiceTest {
         usuarios.porId = service.create(dto(Set.of(2L)));
         service.delete(1L);
         assertSame(usuarios.porId, usuarios.excluido);
+        assertEquals("identidade-keycloak", identidade.excluido);
         assertNotNull(pessoas.pessoa);
         assertEquals("ana@example.com", pessoas.pessoa.getEmail());
     }
@@ -349,6 +351,31 @@ class UsuarioServiceTest {
         @Override
         public void persistAndFlush(Usuario usuario) {
             persistido = usuario;
+        }
+
+        @Override
+        public void flush() {
+        }
+    }
+
+    private static class IdentidadeStub extends KeycloakUsuariosService {
+        String senha;
+        String excluido;
+
+        @Override
+        public String criar(String login, String nome, String senha, Set<Perfil> perfis) {
+            this.senha = senha;
+            return "identidade-keycloak";
+        }
+
+        @Override
+        public void atualizar(String id, boolean ativo, Set<Perfil> perfis, String senha) {
+            this.senha = senha;
+        }
+
+        @Override
+        public void excluir(String id) {
+            excluido = id;
         }
     }
 }

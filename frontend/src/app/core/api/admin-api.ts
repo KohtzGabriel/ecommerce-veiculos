@@ -1,7 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { API_BASE_URL } from '../auth/auth-api.service';
+import { API_BASE_URL } from './api-base-url';
 
 @Injectable({
   providedIn: 'root',

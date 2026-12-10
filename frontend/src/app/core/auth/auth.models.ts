@@ -1,15 +1,8 @@
 export type AuthRole = 'ADMINISTRADOR' | 'CLIENTE';
 
-export interface AuthCredentials {
-  login: string;
-  senha: string;
-}
-
-export interface AuthResponse {
-  accessToken: string;
-  tokenType: 'Bearer';
-  expiresAt: string;
+export interface AuthSession {
+  id: number;
+  email: string;
+  nome: string;
   roles: AuthRole[];
 }
-
-export interface AuthSession extends AuthResponse {}

@@ -67,6 +67,11 @@ public class NotaFiscalServiceImpl implements NotaFiscalService {
                 throw ValidationException.of("itens.veiculoNovo", "Informe os dados do veículo para cadastrá-lo na nota de entrada.");
             }
             if (!request.entrada() && produto instanceof Veiculo veiculo) {
+                veiculos.getEntityManager().lock(veiculo, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+                veiculos.getEntityManager().refresh(veiculo);
+                if (veiculo.getStatus() == StatusVeiculo.RESERVADO) {
+                    throw new ResourceConflictException("O veículo está reservado e não pode ser vendido por nota manual.");
+                }
                 if (veiculo.getStatus() == StatusVeiculo.VENDIDO) {
                     throw new ResourceConflictException("O veículo já consta como vendido.");
                 }
@@ -126,7 +131,9 @@ public class NotaFiscalServiceImpl implements NotaFiscalService {
                 long outrasReferencias = notas.getEntityManager().createQuery(
                         "select count(i) from ItemNotaFiscal i where i.produto.id = :produtoId and i.notaFiscal.id <> :notaId",
                         Long.class).setParameter("produtoId", veiculo.getId()).setParameter("notaId", id).getSingleResult();
-                if (outrasReferencias > 0 || veiculo.getStatus() == StatusVeiculo.VENDIDO) {
+                veiculos.getEntityManager().lock(veiculo, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+                veiculos.getEntityManager().refresh(veiculo);
+                if (outrasReferencias > 0 || veiculo.getStatus() != StatusVeiculo.DISPONIVEL) {
                     throw new ResourceConflictException("A nota de entrada não pode ser excluída porque um de seus veículos já foi utilizado em outra nota.");
                 }
             }

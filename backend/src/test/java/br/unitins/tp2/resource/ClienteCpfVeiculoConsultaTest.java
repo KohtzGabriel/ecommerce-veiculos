@@ -72,6 +72,27 @@ class ClienteCpfVeiculoConsultaTest {
                 .body("[0]", not(hasKey("placa")));
     }
 
+    @Test
+    void catalogoDetalhaSomenteDisponiveisEFiltraFaixaDePreco() throws Exception {
+        long marcaId = criarMarcaEVeiculo("Veículo público", "TESTEPRECO", 2025, "DISPONIVEL");
+        int disponivel = ultimoVeiculoId(marcaId);
+        criarVeiculoExistente("Veículo vendido", "TESTEVENDIDO", 2025, "VENDIDO", marcaId);
+        int vendido;
+        try (Connection connection = dataSource.getConnection(); var statement = connection.prepareStatement("select max(id) from Veiculo where marca_id=?")) {
+            statement.setLong(1, marcaId);
+            try (var result = statement.executeQuery()) { result.next(); vendido = result.getInt(1); }
+        }
+        given().get("/catalogo/veiculos/{id}", disponivel).then().statusCode(200)
+                .body("modelo", equalTo("TESTEPRECO")).body("chassi", org.hamcrest.Matchers.nullValue());
+        given().get("/catalogo/veiculos/{id}", vendido).then().statusCode(404);
+        given().queryParam("marcaId", marcaId).queryParam("precoMinimo", 12000).queryParam("precoMaximo", 12000)
+                .get("/catalogo/veiculos").then().statusCode(200).body("size()", equalTo(1));
+        given().queryParam("marcaId", marcaId).queryParam("precoMinimo", 12001)
+                .get("/catalogo/veiculos").then().statusCode(200).body("size()", equalTo(0));
+        given().queryParam("precoMinimo", 10).queryParam("precoMaximo", 1)
+                .get("/catalogo/veiculos").then().statusCode(400);
+    }
+
     private long criarMarcaEVeiculo(String descricao, String modelo, int ano, String status) throws Exception {
         try (Connection connection = dataSource.getConnection()) {
             long marcaId;
