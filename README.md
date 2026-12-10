@@ -10,6 +10,33 @@ Loja de veículos com API Java/Quarkus e interface Angular. O catálogo é públ
 
 O script usa o JDK 25 em `JAVA_HOME` e o `psql.exe` no PATH. Na primeira execução, configure `POSTGRES_USER` e `POSTGRES_PASSWORD` no terminal com uma conta PostgreSQL local capaz de criar a base e a função dedicadas ao Keycloak.
 
+Para preparar automaticamente o PostgreSQL local e iniciar a aplicação, use:
+
+```powershell
+cd backend
+./start-dev.ps1
+```
+
+O script cria o usuário `topicos2` e o banco `topicos2db` somente se faltarem, e inicia o Quarkus criando/atualizando as tabelas. Pode ser executado a cada inicialização: bancos, usuários e dados existentes são preservados. Requer acesso administrativo pelo usuário PostgreSQL `postgres`; se necessário, informe a senha quando solicitada ou configure `PGPASSWORD`/`pgpass.conf`. Não altera a senha de um usuário já existente. Para apenas preparar o usuário e o banco, use `./start-dev.ps1 -SetupOnly`. Use esse script apenas no ambiente local de desenvolvimento.
+
+Alternativamente, siga a preparação manual:
+
+Na primeira execução com um PostgreSQL vazio, crie o usuário e o banco usados pela configuração local (execute no `psql` como administrador):
+
+```sql
+CREATE ROLE topicos2 LOGIN PASSWORD '123456';
+CREATE DATABASE topicos2db OWNER topicos2;
+```
+
+Se já existirem, não repita a criação. Para criar as tabelas no banco novo, execute uma vez:
+
+```powershell
+cd backend
+./mvnw.cmd '-Dquarkus.hibernate-orm.schema-management.strategy=update' quarkus:dev
+```
+
+Após a inicialização, encerre com `Ctrl+C` e use o comando normal abaixo. A configuração padrão valida as tabelas existentes, mas não as cria. Esses dados de acesso são apenas para desenvolvimento local; para outro banco, configure as variáveis de ambiente acima. Bancos antigos devem seguir a migração descrita em `backend/README.md`.
+
 ```powershell
 .\keycloak\Start-LocalKeycloak.ps1
 ```
@@ -18,7 +45,9 @@ O Keycloak escuta em [localhost:8180](http://localhost:8180). O script instala a
 
 ## Backend de demonstração
 
-Crie a base local `ecommerce_veiculos_demo` com a conta da aplicação como proprietária. Use `DEMO_DB_URL`, `DEMO_DB_USERNAME` e `DEMO_DB_PASSWORD` para escolher outra conexão dedicada. O perfil `demo` atualiza o esquema e prepara os dados de apresentação e as contas no Keycloak.
+Para preparar automaticamente o banco de demonstração e iniciar com as contas abaixo, execute `./start-dev.ps1 -Demo` dentro de `backend`. O comando sem `-Demo` usa o banco padrão, que não recebe essas contas.
+
+O perfil `demo` usa por padrão o banco local `ecommerce_veiculos_demo`, atualiza o esquema e prepara os dados de apresentação e as contas no Keycloak. Use `DEMO_DB_URL`, `DEMO_DB_USERNAME` e `DEMO_DB_PASSWORD` para personalizar a conexão.
 
 ```powershell
 createdb -U postgres -O topicos2 ecommerce_veiculos_demo
@@ -34,6 +63,8 @@ O Quarkus usa a porta 8081 em desenvolvimento e demonstração. As credenciais a
 | Administrador | `admin@demo.veiculos.local` | `DemoAdmin@2026!` |
 
 Para alterar as senhas na primeira carga, defina `APP_DEMO_DATA_CLIENT_PASSWORD` e `APP_DEMO_DATA_ADMIN_PASSWORD`. A política do realm exige pelo menos 15 caracteres. Para bases preexistentes, a migração `V3__vincula_usuarios_ao_keycloak.sql` adiciona o vínculo. As contas legadas precisam de provisionamento explícito no Keycloak.
+
+No cadastro de Pessoas, marque os vínculos desejados antes de salvar: pessoa física pode ser cliente e usuário; pessoa jurídica pode ser cliente e fornecedor. Ao criar usuário, informe senha de 15 a 128 caracteres e perfil de acesso; o e-mail será o login no Keycloak.
 
 Endpoints principais:
 
