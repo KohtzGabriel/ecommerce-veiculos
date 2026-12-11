@@ -12,5 +12,7 @@ public interface PedidoService {
     List<PedidoAdministrativoResponse> listarAdministrativo();
     PedidoResponse iniciarPagamentoSimulado(long usuarioId, long pedidoId, String forma);
     PedidoResponse confirmarPagamentoSimulado(long pedidoId);
+    br.unitins.tp2.dto.NotaFiscalResponse consultarNota(long usuarioId, long pedidoId);
+    PedidoResponse tentarNotaManualmente(long pedidoId);
     void expirarPendentes();
 }

@@ -38,6 +38,7 @@ public class UsuarioServiceImpl implements UsuarioService {
 
     @Inject
     KeycloakUsuariosService keycloak;
+    @Inject ClienteService clientes;
 
     @Override
     @Transactional
@@ -80,6 +81,7 @@ public class UsuarioServiceImpl implements UsuarioService {
     @Transactional
     public UsuarioResponseDTO update(long id, UsuarioUpdateDTO dto) {
         Usuario usuario = buscarUsuarioOuFalhar(id);
+        clientes.bloquearPessoa(usuario.getPessoa());
         Set<Perfil> perfis = validarPerfis(dto.perfis());
         if (dto.senha() != null && dto.senha().isBlank()) {
             throw ValidationException.of("senha", "A senha não pode conter apenas espaços.");
@@ -91,6 +93,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         usuario.setAtivo(dto.ativo());
         usuario.setPerfis(perfis);
         usuarioRepository.flush();
+        if (perfis.contains(Perfil.CLIENTE)) clientes.garantirAtivo(usuario.getPessoa());
         keycloak.atualizar(usuario.getKeycloakId(), dto.ativo(), perfis, dto.senha());
         return UsuarioResponseMapper.toResponse(usuario);
     }
@@ -152,6 +155,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         if (pessoa == null) {
             pessoa = new PessoaFisica();
         }
+        clientes.bloquearPessoa(pessoa);
         aplicarDados(pessoa, dto);
 
         Usuario usuario = new Usuario();
@@ -160,6 +164,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         usuario.setPerfis(perfis);
         usuario.setAtivo(true);
         usuarioRepository.persistAndFlush(usuario);
+        if (perfis.contains(Perfil.CLIENTE)) clientes.garantirAtivo(pessoa);
         String keycloakId = keycloak.criar(email, pessoa.getNome(), dto.senha(), perfis);
         try {
             usuario.setKeycloakId(keycloakId);

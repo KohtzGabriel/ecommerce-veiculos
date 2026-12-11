@@ -38,6 +38,9 @@ public class PedidoResource {
     @GET @Path("/{id}")
     public PedidoResponse buscar(@PathParam("id") long id) { return pedidos.buscar(usuarioId(), id); }
 
+    @GET @Path("/{id}/nota")
+    public br.unitins.tp2.dto.NotaFiscalResponse consultarNota(@PathParam("id") long id) { return pedidos.consultarNota(usuarioId(), id); }
+
     @POST @Path("/{id}/cancelar")
     public PedidoResponse cancelar(@PathParam("id") long id) { return pedidos.cancelar(usuarioId(), id); }
 

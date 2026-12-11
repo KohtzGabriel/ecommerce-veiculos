@@ -12,6 +12,7 @@ import jakarta.persistence.*;
  @Column(precision=19,scale=2,nullable=false) private BigDecimal valorTotal=BigDecimal.ZERO;
  @ManyToOne @JoinColumn(name="fornecedor_id") private Fornecedor fornecedor;
  @ManyToOne @JoinColumn(name="cliente_id") private Cliente cliente;
+ @OneToOne @JoinColumn(name="pedido_id", unique=true) private Pedido pedido;
  @OneToMany(mappedBy="notaFiscal",cascade=CascadeType.ALL,orphanRemoval=true) private List<ItemNotaFiscal> itens=new ArrayList<>();
  public String getNumero(){return numero;} public void setNumero(String v){numero=v;}
  public String getSerie(){return serie;} public void setSerie(String v){serie=v;}
@@ -20,6 +21,7 @@ import jakarta.persistence.*;
  public BigDecimal getValorTotal(){return valorTotal;} public void setValorTotal(BigDecimal v){valorTotal=v;}
  public Fornecedor getFornecedor(){return fornecedor;} public void setFornecedor(Fornecedor v){fornecedor=v;}
  public Cliente getCliente(){return cliente;} public void setCliente(Cliente v){cliente=v;}
+ public Pedido getPedido(){return pedido;} public void setPedido(Pedido v){pedido=v;}
  public List<ItemNotaFiscal> getItens(){return itens;}
  public void substituirItens(List<ItemNotaFiscal> itens){this.itens.clear();if(itens!=null)for(var i:itens){i.setNotaFiscal(this);this.itens.add(i);} recalcularTotal();}
  public void recalcularTotal(){valorTotal=itens.stream().map(ItemNotaFiscal::getSubtotal).reduce(BigDecimal.ZERO,BigDecimal::add);}

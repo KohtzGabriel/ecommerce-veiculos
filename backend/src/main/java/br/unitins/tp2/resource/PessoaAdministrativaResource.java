@@ -40,7 +40,7 @@ public class PessoaAdministrativaResource {
    if (pessoas.findByEmailExceptId(dto.email(), null) != null) throw ValidationException.of("email", "Já existe uma pessoa cadastrada com esse e-mail.");
    if (dto.usuario() != null && usuarios.findByLogin(dto.email()) != null) throw ValidationException.of("email", "Já existe um usuário com esse login.");
    pessoas.persistAndFlush(p);
-   if (dto.cadastrarCliente()) clientes.createAssociado(p.getId(), true);
+   if (dto.cadastrarCliente() || (dto.usuario() != null && Perfil.valueOf(dto.usuario().perfilId()) == Perfil.CLIENTE)) clientes.garantirAtivo(p);
    if (dto.cadastrarFornecedor()) {
      Fornecedor fornecedor = new Fornecedor();
      fornecedor.setPessoaJuridica((PessoaJuridica) p);
@@ -72,7 +72,13 @@ public class PessoaAdministrativaResource {
    if(pf != tipo.equals("FISICA")) throw ValidationException.of("tipoPessoa","Não é possível alterar o tipo da pessoa.");
    apply(p,dto); return response(p);
  }
- @DELETE @Path("/{id}") @Transactional public void delete(@PathParam("id") long id){ Pessoa p=find(id); if(pessoas.getEntityManager().createQuery("select count(c) from Cliente c where c.pessoa.id=:id",Long.class).setParameter("id",id).getSingleResult()>0) throw ValidationException.of("pessoa","Pessoa vinculada a cliente não pode ser removida."); pessoas.delete(p); }
+ @DELETE @Path("/{id}") @Transactional public void delete(@PathParam("id") long id){
+   Pessoa p=find(id);
+   if(pessoas.getEntityManager().createQuery("select count(c) from Cliente c where c.pessoa.id=:id",Long.class).setParameter("id",id).getSingleResult()>0) throw ValidationException.of("pessoa","Pessoa vinculada a cliente não pode ser removida.");
+   if(usuarios.findByPessoaId(id)!=null) throw new br.unitins.tp2.exception.ResourceConflictException("Pessoa vinculada a usuário não pode ser removida.");
+   if(pessoas.getEntityManager().createQuery("select count(f) from Fornecedor f where f.pessoaJuridica.id=:id",Long.class).setParameter("id",id).getSingleResult()>0) throw new br.unitins.tp2.exception.ResourceConflictException("Pessoa vinculada a fornecedor não pode ser removida.");
+   pessoas.delete(p);
+ }
  private Pessoa find(long id){Pessoa p=pessoas.findById(id);if(p==null)throw new ResourceNotFoundException("Pessoa não encontrada.");return p;}
  private Pessoa novo(PessoaAdministrativaRequest d){return switch(d.tipoPessoa().toUpperCase()){case "FISICA" -> new PessoaFisica();case "JURIDICA" -> new PessoaJuridica();default -> throw ValidationException.of("tipoPessoa","Use FISICA ou JURIDICA.");};}
  private void apply(Pessoa p,PessoaAdministrativaRequest d){

@@ -1,15 +1,17 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 interface PedidoAdministrativo {
   id: number; clienteNome: string; veiculoId: number; marca: string; modelo: string;
   preco: number; criadoEm: string; expiraEm: string; estado: string; encerradoEm: string | null;
   formaPagamento?: string | null;
+  notaPendente?: boolean; notaId?: number | null;
 }
 
 @Component({
-  selector: 'app-admin-pedidos', imports: [CurrencyPipe, DatePipe],
+  selector: 'app-admin-pedidos', imports: [CurrencyPipe, DatePipe, RouterLink],
   templateUrl: './admin-pedidos.html', styleUrl: './admin-pedidos.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -44,6 +46,13 @@ export class AdminPedidosPage {
     this.http.post(`/api/admin/pedidos/${pedido.id}/confirmar-pagamento-simulado`, {}).subscribe({
       next: () => { this.confirmando.set(null); this.mensagem.set('Pagamento simulado confirmado.'); this.carregar(); },
       error: () => { this.confirmando.set(null); this.mensagem.set('Não foi possível confirmar. Verifique o prazo e a situação do pedido.'); this.carregar(); },
+    });
+  }
+  tentarNota(pedido: PedidoAdministrativo): void {
+    this.confirmando.set(pedido.id); this.mensagem.set('');
+    this.http.post(`/api/admin/pedidos/${pedido.id}/tentar-nota`, {}).subscribe({
+      next: () => { this.confirmando.set(null); this.mensagem.set('Nota interna criada.'); this.carregar(); },
+      error: () => { this.confirmando.set(null); this.mensagem.set('A nota continua pendente. Verifique os dados e tente novamente.'); this.carregar(); },
     });
   }
 }
