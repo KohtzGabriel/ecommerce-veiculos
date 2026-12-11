@@ -25,4 +25,6 @@ public class PedidoAdministrativoResource {
     public br.unitins.tp2.dto.PedidoResponse confirmar(@PathParam("id") long id) {
         return pedidos.confirmarPagamentoSimulado(id);
     }
+    @POST @Path("/{id}/tentar-nota")
+    public br.unitins.tp2.dto.PedidoResponse tentarNota(@PathParam("id") long id) { return pedidos.tentarNotaManualmente(id); }
 }

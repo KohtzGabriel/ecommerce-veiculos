@@ -22,6 +22,14 @@ class NotaFiscalVeiculoIntegrationTest {
 
     @Test
     @TestSecurity(user = "admin", roles = "ADMINISTRADOR")
+    void notaDeEntradaContinuaAceitandoSeriePedido() {
+        String sufixo = UUID.randomUUID().toString();
+        int id = inserirEntrada(sufixo, criarFornecedor(sufixo), criarMarca(sufixo), "PEDIDO");
+        given().get("/admin/notas-fiscais/{id}", id).then().statusCode(200).body("serie", equalTo("PEDIDO"));
+    }
+
+    @Test
+    @TestSecurity(user = "admin", roles = "ADMINISTRADOR")
     void reservaImpedeNotaDeSaidaEExclusaoDaEntrada() {
         String sufixo = UUID.randomUUID().toString();
         int marcaId = criarMarca(sufixo);
@@ -144,13 +152,17 @@ class NotaFiscalVeiculoIntegrationTest {
     }
 
     private int inserirEntrada(String sufixo, int fornecedorId, int marcaId) {
+        return inserirEntrada(sufixo, fornecedorId, marcaId, "1");
+    }
+
+    private int inserirEntrada(String sufixo, int fornecedorId, int marcaId, String serie) {
         return given().contentType("application/json").body("""
-                {"numero":"E-%s","serie":"1","dataEmissao":"2026-01-15","entrada":true,
+                {"numero":"E-%s","serie":"%s","dataEmissao":"2026-01-15","entrada":true,
                  "fornecedorId":%d,"itens":[{"quantidade":1,"valorUnitario":12000.00,
                  "veiculoNovo":{"descricao":"Veículo %s","valorCusto":10000.00,"valorVenda":12000.00,
                  "modelo":"Modelo-%s","anoFabricacao":2025,"anoModelo":2026,"cor":"Prata",
                  "chassi":"%s","quilometragem":0,"marcaId":%d}}]}
-                """.formatted(sufixo, fornecedorId, sufixo, sufixo,
+                """.formatted(sufixo, serie, fornecedorId, sufixo, sufixo,
                         UUID.randomUUID().toString().replace("-", "").substring(0, 17).toUpperCase(), marcaId))
                 .post("/admin/notas-fiscais").then().statusCode(201).extract().path("id");
     }

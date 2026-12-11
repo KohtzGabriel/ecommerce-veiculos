@@ -17,6 +17,7 @@ import br.unitins.tp2.model.Veiculo;
 import br.unitins.tp2.repository.PedidoRepository;
 import br.unitins.tp2.repository.UsuarioRepository;
 import br.unitins.tp2.repository.VeiculoRepository;
+import br.unitins.tp2.repository.NotaFiscalRepository;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.scheduler.Scheduled;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -33,6 +34,9 @@ public class PedidoServiceImpl implements PedidoService {
     @Inject PedidoRepository pedidos;
     @Inject UsuarioRepository usuarios;
     @Inject VeiculoRepository veiculos;
+    @Inject NotaFiscalService notas;
+    @Inject NotaFiscalRepository notaRepository;
+    private record PagamentoResult(PedidoResponse pedido, boolean concluidoAgora) {}
 
     @Override
     @Transactional
@@ -68,36 +72,49 @@ public class PedidoServiceImpl implements PedidoService {
     @Override
     @Transactional
     public List<PedidoAdministrativoResponse> listarAdministrativo() {
-        return pedidos.list("order by criadoEm desc").stream().map(p -> new PedidoAdministrativoResponse(
+        return pedidos.list("order by criadoEm desc").stream().map(p -> {
+            var nota = notaRepository.find("pedido.id", p.getId()).firstResult();
+            return new PedidoAdministrativoResponse(
                 p.getId(), p.getCliente().getPessoa().getNome(), p.getVeiculo().getId(), p.getVeiculo().getModelo(),
                 p.getVeiculo().getMarca().getNome(), p.getPreco(), p.getCriadoEm(), p.getExpiraEm(),
-                p.getEstado(), p.getEncerradoEm(), p.getFormaPagamento())).toList();
+                p.getEstado(), p.getEncerradoEm(), p.getFormaPagamento(), p.isNotaSolicitada() && nota == null,
+                nota == null ? null : nota.getId());
+        }).toList();
     }
 
     @Override
-    @Transactional
     public PedidoResponse iniciarPagamentoSimulado(long usuarioId, long pedidoId, String forma) {
         if (forma == null || !List.of("PIX", "BOLETO", "CARTAO").contains(forma))
             throw ValidationException.of("forma", "Escolha PIX, BOLETO ou CARTAO.");
-        Pedido pedido = pedidoDoCliente(cliente(usuarioId), pedidoId);
-        Veiculo veiculo = bloquearVeiculoEPedido(pedido);
-        validarPendente(pedido, veiculo);
-        pedido.setFormaPagamento(forma);
-        if ("CARTAO".equals(forma)) concluirSimulacao(pedido, veiculo);
-        return resposta(pedido);
+        PagamentoResult resultado = QuarkusTransaction.requiringNew().call(() -> {
+            Pedido pedido = pedidoDoCliente(cliente(usuarioId), pedidoId);
+            Veiculo veiculo = bloquearVeiculoEPedido(pedido);
+            if ("PAGO_SIMULADO".equals(pedido.getEstado()) && pedido.isNotaSolicitada()) return new PagamentoResult(resposta(pedido), false);
+            validarPendente(pedido, veiculo);
+            pedido.setFormaPagamento(forma);
+            boolean concluir = "CARTAO".equals(forma);
+            if (concluir) concluirSimulacao(pedido);
+            return new PagamentoResult(resposta(pedido), concluir);
+        });
+        if (resultado.concluidoAgora()) { tentarNota(pedidoId); return QuarkusTransaction.requiringNew().call(() -> resposta(pedidos.findById(pedidoId))); }
+        return resultado.pedido();
     }
 
     @Override
-    @Transactional
     public PedidoResponse confirmarPagamentoSimulado(long pedidoId) {
+        PagamentoResult resultado = QuarkusTransaction.requiringNew().call(() -> {
         Pedido pedido = pedidos.findByIdOptional(pedidoId)
                 .orElseThrow(() -> new ResourceNotFoundException("Pedido não encontrado."));
         Veiculo veiculo = bloquearVeiculoEPedido(pedido);
+        if ("PAGO_SIMULADO".equals(pedido.getEstado()) && pedido.isNotaSolicitada()) return new PagamentoResult(resposta(pedido), false);
         validarPendente(pedido, veiculo);
         if (!"PIX".equals(pedido.getFormaPagamento()) && !"BOLETO".equals(pedido.getFormaPagamento()))
             throw new ResourceConflictException("Selecione Pix ou boleto antes de confirmar.");
-        concluirSimulacao(pedido, veiculo);
-        return resposta(pedido);
+        concluirSimulacao(pedido);
+        return new PagamentoResult(resposta(pedido), true);
+        });
+        if (resultado.concluidoAgora()) { tentarNota(pedidoId); return QuarkusTransaction.requiringNew().call(() -> resposta(pedidos.findById(pedidoId))); }
+        return resultado.pedido();
     }
 
     private Veiculo bloquearVeiculoEPedido(Pedido pedido) {
@@ -112,10 +129,31 @@ public class PedidoServiceImpl implements PedidoService {
             throw new ResourceConflictException("A reserva não está disponível para pagamento simulado.");
     }
 
-    private void concluirSimulacao(Pedido pedido, Veiculo veiculo) {
+    private void concluirSimulacao(Pedido pedido) {
         pedido.setEstado("PAGO_SIMULADO");
         pedido.setEncerradoEm(Instant.now());
-        veiculo.setStatus(StatusVeiculo.VENDIDO);
+        pedido.setNotaSolicitada(true);
+    }
+
+    private void tentarNota(long pedidoId) {
+        try { notas.criarPorPedido(pedidoId); }
+        catch (RuntimeException e) { org.jboss.logging.Logger.getLogger(PedidoServiceImpl.class).warnf(e, "Nota pendente para pedido %d", pedidoId); }
+    }
+
+    @Override
+    public PedidoResponse tentarNotaManualmente(long pedidoId) {
+        notas.criarPorPedido(pedidoId);
+        return QuarkusTransaction.requiringNew().call(() -> resposta(pedidos.findById(pedidoId)));
+    }
+
+    @Override
+    @Transactional
+    public br.unitins.tp2.dto.NotaFiscalResponse consultarNota(long usuarioId, long pedidoId) {
+        pedidoDoCliente(cliente(usuarioId), pedidoId);
+        var nota = notaRepository.find("pedido.id", pedidoId).firstResultOptional()
+                .orElseThrow(() -> new ResourceNotFoundException("Nota fiscal não encontrada."));
+        return new br.unitins.tp2.dto.NotaFiscalResponse(nota.getId(), nota.getNumero(), nota.getSerie(), nota.getDataEmissao(), false,
+                nota.getCliente().getId(), null, nota.getValorTotal());
     }
 
     @Override
@@ -180,8 +218,10 @@ public class PedidoServiceImpl implements PedidoService {
     }
 
     private PedidoResponse resposta(Pedido p) {
+        var nota = notaRepository.find("pedido.id", p.getId()).firstResult();
         return new PedidoResponse(p.getId(), p.getVeiculo().getId(), p.getVeiculo().getModelo(),
                 p.getVeiculo().getMarca().getNome(), p.getPreco(), p.getCriadoEm(), p.getExpiraEm(),
-                p.getEstado(), p.getEncerradoEm(), p.getFormaPagamento());
+                p.getEstado(), p.getEncerradoEm(), p.getFormaPagamento(), p.isNotaSolicitada() && nota == null,
+                nota == null ? null : nota.getId());
     }
 }

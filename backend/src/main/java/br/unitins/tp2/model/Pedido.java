@@ -25,6 +25,9 @@ public class Pedido {
     private Instant encerradoEm;
     @Column(name = "forma_pagamento", length = 20)
     private String formaPagamento;
+    @Column(name = "nota_solicitada", nullable = false)
+    @org.hibernate.annotations.ColumnDefault("false")
+    private boolean notaSolicitada;
 
     public Long getId() { return id; }
     public Cliente getCliente() { return cliente; }
@@ -43,4 +46,6 @@ public class Pedido {
     public void setEncerradoEm(Instant encerradoEm) { this.encerradoEm = encerradoEm; }
     public String getFormaPagamento() { return formaPagamento; }
     public void setFormaPagamento(String formaPagamento) { this.formaPagamento = formaPagamento; }
+    public boolean isNotaSolicitada() { return notaSolicitada; }
+    public void setNotaSolicitada(boolean valor) { this.notaSolicitada = valor; }
 }

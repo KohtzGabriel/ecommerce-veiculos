@@ -2,7 +2,9 @@
 
 API de gestão de loja desenvolvida com Quarkus. Consulte [`../README.md`](../README.md) para iniciar o Keycloak, o backend e o frontend. As rotas administrativas exigem uma sessão Keycloak com o perfil `ADMINISTRADOR`. O catálogo e a consulta de CEP são públicos. Cidade e UF são campos textuais do endereço.
 
-Para bancos existentes, aplique manualmente [`src/main/resources/db/migration/V2__remove_legacy_domains.sql`](src/main/resources/db/migration/V2__remove_legacy_domains.sql) antes de iniciar esta versão. O script preserva cidade/UF dos endereços e remove as tabelas antigas de localidade e dos domínios sem uso.
+Nos perfis `dev` e `demo`, o Hibernate cria ou atualiza automaticamente as tabelas ao iniciar, interrompendo a inicialização se uma alteração falhar. Isso atende ao banco local de testes e não substitui migrações versionadas em produção; o perfil de produção valida o esquema existente.
+
+Para bancos legados que ainda usam tabelas de localidade, a atualização de tabelas não transfere automaticamente os dados antigos: siga [`src/main/resources/db/migration/V2__remove_legacy_domains.sql`](src/main/resources/db/migration/V2__remove_legacy_domains.sql) e as demais migrações aplicáveis antes de iniciar. Revise os dados e os scripts para o ambiente em questão.
 
 This project uses Quarkus, the Supersonic Subatomic Java Framework.
 

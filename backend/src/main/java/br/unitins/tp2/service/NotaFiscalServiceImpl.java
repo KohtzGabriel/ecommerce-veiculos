@@ -11,6 +11,7 @@ import br.unitins.tp2.model.NotaFiscal;
 import br.unitins.tp2.model.Marca;
 import br.unitins.tp2.model.StatusVeiculo;
 import br.unitins.tp2.model.Veiculo;
+import br.unitins.tp2.model.Pedido;
 import br.unitins.tp2.repository.ClienteRepository;
 import br.unitins.tp2.repository.FornecedorRepository;
 import br.unitins.tp2.repository.NotaFiscalRepository;
@@ -29,6 +30,31 @@ public class NotaFiscalServiceImpl implements NotaFiscalService {
     @Inject VeiculoRepository veiculos;
 
     @Override
+    @Transactional
+    public NotaFiscal criarPorPedido(long pedidoId) {
+        var em = notas.getEntityManager();
+        Pedido pedido = em.find(Pedido.class, pedidoId);
+        if (pedido == null) throw new ResourceNotFoundException("Pedido não encontrado.");
+        Veiculo veiculo = em.find(Veiculo.class, pedido.getVeiculo().getId(), jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        em.refresh(pedido, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        var existente = notas.find("pedido.id", pedidoId).firstResult();
+        if (existente != null) return existente;
+        if (!pedido.isNotaSolicitada() || !"PAGO_SIMULADO".equals(pedido.getEstado()) || veiculo.getStatus() != StatusVeiculo.RESERVADO)
+            throw new ResourceConflictException("Pedido não está disponível para emissão de nota.");
+        var nota = new NotaFiscal();
+        nota.setPedido(pedido); nota.setCliente(pedido.getCliente()); nota.setEntrada(false);
+        String numero = "PED-" + pedidoId;
+        int sufixo = 0;
+        while (notas.count("serie = ?1 and numero = ?2", "PEDIDO", numero) > 0) numero = "PED-" + pedidoId + "-" + (++sufixo);
+        nota.setNumero(numero); nota.setSerie("PEDIDO"); nota.setDataEmissao(java.time.LocalDate.now());
+        var item = new ItemNotaFiscal(); item.setProduto(veiculo); item.setQuantidade(1); item.setValorUnitario(pedido.getPreco());
+        nota.substituirItens(java.util.List.of(item));
+        veiculo.setStatus(StatusVeiculo.VENDIDO);
+        notas.persistAndFlush(nota);
+        return nota;
+    }
+
+    @Override
     public java.util.List<NotaFiscal> listar() {
         return notas.list("order by dataEmissao desc, id desc");
     }
@@ -36,6 +62,8 @@ public class NotaFiscalServiceImpl implements NotaFiscalService {
     @Override
     @Transactional
     public NotaFiscal criar(NotaFiscalRequest request) {
+        if (!request.entrada() && "PEDIDO".equalsIgnoreCase(request.serie()))
+            throw ValidationException.of("serie", "Série reservada para notas geradas por pedidos.");
         if (request.entrada() ? request.fornecedorId() == null || request.clienteId() != null
                 : request.clienteId() == null || request.fornecedorId() != null) {
             throw ValidationException.of("clienteId",
@@ -126,6 +154,7 @@ public class NotaFiscalServiceImpl implements NotaFiscalService {
     @Transactional
     public void excluir(long id) {
         NotaFiscal nota = buscar(id);
+        if (nota.getPedido() != null) throw new ResourceConflictException("Nota vinculada a pedido pago não pode ser excluída.");
         var veiculosDaNota = nota.getItens().stream()
                 .map(ItemNotaFiscal::getProduto)
                 .filter(Veiculo.class::isInstance)
@@ -138,6 +167,9 @@ public class NotaFiscalServiceImpl implements NotaFiscalService {
                         Long.class).setParameter("produtoId", veiculo.getId()).setParameter("notaId", id).getSingleResult();
                 veiculos.getEntityManager().lock(veiculo, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
                 veiculos.getEntityManager().refresh(veiculo);
+                long historico = notas.getEntityManager().createQuery("select count(p) from Pedido p where p.veiculo.id = :id", Long.class)
+                        .setParameter("id", veiculo.getId()).getSingleResult();
+                if (historico > 0) throw new ResourceConflictException("Veículo com histórico de pedidos não pode ser removido.");
                 if (outrasReferencias > 0 || veiculo.getStatus() != StatusVeiculo.DISPONIVEL) {
                     throw new ResourceConflictException("A nota de entrada não pode ser excluída porque um de seus veículos já foi utilizado em outra nota.");
                 }

@@ -2,7 +2,7 @@
   <a routerLink="/meus-pedidos">← Voltar aos pedidos</a>
   <h1>Pagamento da reserva</h1>
   <p class="alert">Ambiente de simulação: nenhum pagamento real será processado. Não informe dados reais de cartão.</p>
-  <p>Ao confirmar a simulação, o pedido será marcado como pago e o veículo como vendido neste sistema de demonstração. Nenhuma nota fiscal será emitida.</p>
+  <p>Ao confirmar a simulação, o sistema tentará criar uma nota interna de saída e marcará o veículo como vendido. Se a nota falhar, a reserva será mantida até a equipe tentar novamente. Não será emitida NF-e.</p>
   @if (erro()) { <p role="alert" class="error">{{ erro() }}</p> }
   @if (sucesso()) { <p role="status" class="success">{{ sucesso() }}</p> }
   @if (carregando()) { <p role="status">Carregando pedido…</p> }

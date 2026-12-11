@@ -28,14 +28,14 @@ CREATE ROLE topicos2 LOGIN PASSWORD '123456';
 CREATE DATABASE topicos2db OWNER topicos2;
 ```
 
-Se já existirem, não repita a criação. Para criar as tabelas no banco novo, execute uma vez:
+Se já existirem, não repita a criação. Para iniciar o backend em desenvolvimento:
 
 ```powershell
 cd backend
-./mvnw.cmd '-Dquarkus.hibernate-orm.schema-management.strategy=update' quarkus:dev
+./mvnw.cmd quarkus:dev
 ```
 
-Após a inicialização, encerre com `Ctrl+C` e use o comando normal abaixo. A configuração padrão valida as tabelas existentes, mas não as cria. Esses dados de acesso são apenas para desenvolvimento local; para outro banco, configure as variáveis de ambiente acima. Bancos antigos devem seguir a migração descrita em `backend/README.md`.
+Nos perfis locais `dev` e `demo`, a aplicação cria e atualiza o esquema ao iniciar. A operação é repetida nas próximas inicializações para aplicar alterações ainda ausentes, preservando os registros existentes nas alterações suportadas pelo Hibernate. Se uma alteração falhar, a inicialização é interrompida. Esses dados de acesso são apenas para desenvolvimento local; para outro banco, configure as variáveis de ambiente acima. Bancos antigos devem seguir a migração descrita em `backend/README.md`.
 
 ```powershell
 .\keycloak\Start-LocalKeycloak.ps1
@@ -86,7 +86,7 @@ O Angular fica em [localhost:4200](http://localhost:4200). Use [Cliente](http://
 
 O cliente pode reservar um veículo no catálogo e acompanhar o pedido em Meus pedidos. A reserva vence após três dias. A rotina de expiração executa a cada minuto e recupera reservas vencidas depois de uma reinicialização. Para bancos gerenciados por migrações, aplique também `V4__cria_pedidos.sql` antes de iniciar esta versão.
 
-O pagamento disponível é exclusivamente simulado: cartão aprova imediatamente; Pix e boleto aguardam confirmação administrativa. A confirmação muda o pedido para `PAGO_SIMULADO` e o veículo para `VENDIDO` no banco de demonstração, sem processar dinheiro ou emitir nota fiscal. Não informe dados reais de cartão. Para um banco existente gerenciado por migrações, aplique `backend/src/main/resources/db/migration/V5__forma_pagamento_pedido.sql` após as migrações anteriores antes de iniciar o backend; a migração automática está desativada. Não aplique em produção sem revisar o procedimento de migração do ambiente.
+O pagamento é exclusivamente simulado: cartão aprova imediatamente; Pix e boleto aguardam confirmação administrativa. O pedido é marcado como `PAGO_SIMULADO` e o sistema tenta criar uma nota interna de saída. Depois da criação, o veículo passa a `VENDIDO`. Se a nota falhar, o veículo permanece reservado e a equipe pode tentar novamente em Pedidos. Não há emissão de NF-e nem processamento de dinheiro real. Nos perfis locais `dev` e `demo`, as tabelas são atualizadas na inicialização; em produção, o esquema continua sendo validado e as migrações devem ser aplicadas de forma controlada.
 
 Se a ViaCEP estiver indisponível, a tela mantém logradouro, número, bairro, cidade e UF editáveis para o preenchimento manual. Cidade e UF são persistidas diretamente no endereço.
 

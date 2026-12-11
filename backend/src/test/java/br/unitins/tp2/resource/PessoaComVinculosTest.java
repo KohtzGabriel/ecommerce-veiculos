@@ -20,6 +20,7 @@ class PessoaComVinculosTest {
         QuarkusMock.installMockForType(new KeycloakUsuariosService() {
             @Override public String criar(String login, String nome, String senha, Set<Perfil> perfis) { return UUID.randomUUID().toString(); }
             @Override public void excluir(String id) { }
+            @Override public void atualizar(String id, boolean ativo, Set<Perfil> perfis, String senha) { }
         }, KeycloakUsuariosService.class);
     }
     @Test
@@ -36,6 +37,56 @@ class PessoaComVinculosTest {
                 .post("/admin/pessoas").then().statusCode(201).extract().path("id");
         given().get("/admin/clientes/cpf/{cpf}", cpf).then().statusCode(200).body("pessoaId", equalTo(pessoaId));
         given().get("/usuarios/cpf/{cpf}", cpf).then().statusCode(200).body("login", equalTo(email));
+    }
+
+    @Test
+    @TestSecurity(user = "admin", roles = "ADMINISTRADOR")
+    void perfilClienteCriaVinculoMesmoSemMarcacaoAdicional() {
+        String cpf = String.format("%011d", Math.floorMod(UUID.randomUUID().getMostSignificantBits(), 100000000000L));
+        String email = "auto-" + UUID.randomUUID() + "@example.com";
+        Integer pessoaId = given().contentType("application/json").body("""
+                {"tipoPessoa":"FISICA","nome":"Cliente automatico","email":"%s",
+                 "cpf":"%s","dataNascimento":"1990-01-01","cadastrarCliente":false,
+                 "usuario":{"senha":"SenhaDeTeste@2026","perfilId":2}}
+                """.formatted(email, cpf)).post("/admin/pessoas").then().statusCode(201).extract().path("id");
+        given().get("/admin/clientes/cpf/{cpf}", cpf).then().statusCode(200).body("pessoaId", equalTo(pessoaId)).body("ativo", equalTo(true));
+    }
+
+    @Test
+    @TestSecurity(user = "admin", roles = "ADMINISTRADOR")
+    void atribuirPerfilClienteReativaVinculoExistente() {
+        String cpf = String.format("%011d", Math.floorMod(UUID.randomUUID().getMostSignificantBits(), 100000000000L));
+        String email = "reativar-" + UUID.randomUUID() + "@example.com";
+        Integer pessoaId = given().contentType("application/json").body("""
+                {"tipoPessoa":"FISICA","nome":"Cliente inativo","email":"%s","cpf":"%s","dataNascimento":"1990-01-01",
+                 "usuario":{"senha":"SenhaDeTeste@2026","perfilId":1}}
+                """.formatted(email, cpf)).post("/admin/pessoas").then().statusCode(201).extract().path("id");
+        Integer usuarioId = given().get("/usuarios/cpf/{cpf}", cpf).then().statusCode(200).extract().path("id");
+        Integer clienteId = given().contentType("application/json").body("{\"pessoaId\":"+pessoaId+",\"ativo\":false}")
+                .post("/admin/clientes").then().statusCode(201).extract().path("id");
+        given().contentType("application/json").body("{\"ativo\":true,\"perfis\":[2]}")
+                .put("/usuarios/{id}", usuarioId).then().statusCode(200);
+        given().get("/admin/clientes/cpf/{cpf}", cpf).then().statusCode(200)
+                .body("id", equalTo(clienteId)).body("ativo", equalTo(true));
+    }
+
+    @Test
+    @TestSecurity(user = "admin", roles = "ADMINISTRADOR")
+    void impedeExcluirPessoaComUsuarioOuFornecedor() {
+        String cpf = String.format("%011d", Math.floorMod(UUID.randomUUID().getMostSignificantBits(), 100000000000L));
+        String email = "usuario-" + UUID.randomUUID() + "@example.com";
+        Integer pessoa = given().contentType("application/json").body("""
+                {"tipoPessoa":"FISICA","nome":"Usuario vinculado","email":"%s","cpf":"%s","dataNascimento":"1990-01-01",
+                "usuario":{"senha":"SenhaDeTeste@2026","perfilId":1}}
+                """.formatted(email, cpf)).post("/admin/pessoas").then().statusCode(201).extract().path("id");
+        given().delete("/admin/pessoas/{id}", pessoa).then().statusCode(409);
+        String cnpj = String.format("%014d", Math.floorMod(UUID.randomUUID().getMostSignificantBits(), 100000000000000L));
+        Integer empresa = given().contentType("application/json").body("""
+                {"tipoPessoa":"JURIDICA","nome":"Fornecedor","email":"fornecedor-%s@example.com","cnpj":"%s",
+                "razaoSocial":"Empresa", "cadastrarFornecedor":true}
+                """.formatted(UUID.randomUUID(), cnpj)).post("/admin/pessoas").then().statusCode(201).extract().path("id");
+        given().delete("/admin/pessoas/{id}", empresa).then().statusCode(409);
+        given().get("/admin/pessoas/{id}", empresa).then().statusCode(200);
     }
 
     @Test

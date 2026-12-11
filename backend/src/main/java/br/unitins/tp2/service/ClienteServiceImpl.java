@@ -13,6 +13,9 @@ import br.unitins.tp2.model.Pessoa;
 import br.unitins.tp2.model.PessoaFisica;
 import br.unitins.tp2.repository.ClienteRepository;
 import br.unitins.tp2.repository.PessoaRepository;
+import br.unitins.tp2.repository.UsuarioRepository;
+import br.unitins.tp2.repository.PedidoRepository;
+import br.unitins.tp2.model.Perfil;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -25,6 +28,8 @@ public class ClienteServiceImpl implements ClienteService {
 
     @Inject
     PessoaRepository pessoaRepository;
+    @Inject PedidoRepository pedidos;
+    @Inject UsuarioRepository usuarios;
 
     @Override
     @Transactional
@@ -59,6 +64,23 @@ public class ClienteServiceImpl implements ClienteService {
 
     @Override
     @Transactional
+    public void bloquearPessoa(Pessoa pessoa) {
+        if (pessoa.getId() != null)
+            pessoaRepository.getEntityManager().find(Pessoa.class, pessoa.getId(), jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    @Override
+    @Transactional
+    public void garantirAtivo(Pessoa pessoa) {
+        bloquearPessoa(pessoa);
+        Cliente cliente = clienteRepository.find("pessoa.id", pessoa.getId()).firstResult();
+        if (cliente == null) { cliente = new Cliente(); cliente.setPessoa(pessoa); clienteRepository.persist(cliente); }
+        cliente.setAtivo(true);
+        clienteRepository.flush();
+    }
+
+    @Override
+    @Transactional
     public Cliente createAssociado(long pessoaId, boolean ativo) {
         Pessoa pessoa = pessoaRepository.findById(pessoaId);
         if (pessoa == null) {
@@ -67,6 +89,9 @@ public class ClienteServiceImpl implements ClienteService {
         if (clienteRepository.find("pessoa.id", pessoaId).firstResult() != null) {
             throw new ResourceConflictException("A pessoa informada já está cadastrada como cliente.");
         }
+        var usuario = usuarios.findByPessoaId(pessoaId);
+        if (!ativo && usuario != null && usuario.getPerfis().contains(Perfil.CLIENTE))
+            throw new ResourceConflictException("Usuário com perfil CLIENTE exige cadastro de cliente ativo.");
         Cliente cliente = new Cliente();
         cliente.setPessoa(pessoa);
         cliente.setAtivo(ativo);
@@ -78,6 +103,13 @@ public class ClienteServiceImpl implements ClienteService {
     @Transactional
     public void delete(long id) {
         Cliente cliente = findById(id);
+        bloquearPessoa(cliente.getPessoa());
+        clienteRepository.getEntityManager().refresh(cliente);
+        if (pedidos.count("cliente.id", id) > 0)
+            throw new ResourceConflictException("Cliente com histórico de pedidos não pode ser excluído.");
+        var usuario = usuarios.findByPessoaId(cliente.getPessoa().getId());
+        if (usuario != null && usuario.getPerfis().contains(Perfil.CLIENTE))
+            throw new ResourceConflictException("Cliente vinculado a usuário com perfil CLIENTE não pode ser excluído.");
         if (clienteRepository.hasVenda(id)) {
             throw new ResourceConflictException("Cliente com compra registrada em nota fiscal não pode ser excluído.");
         }

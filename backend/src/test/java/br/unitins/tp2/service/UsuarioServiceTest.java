@@ -30,6 +30,7 @@ class UsuarioServiceTest {
     private final UsuariosEmMemoria usuarios = new UsuariosEmMemoria();
     private final PessoasEmMemoria pessoas = new PessoasEmMemoria();
     private final IdentidadeStub identidade = new IdentidadeStub();
+    private Pessoa clienteGarantido;
 
     @BeforeEach
     void preparar() {
@@ -60,6 +61,11 @@ class UsuarioServiceTest {
         service.pessoaRepository = pessoas;
         service.usuarioRepository = usuarios;
         service.keycloak = identidade;
+        service.clientes = new ClienteServiceImpl() {
+            @Override public void garantirAtivo(Pessoa pessoa) { clienteGarantido = pessoa; }
+            @Override public void bloquearPessoa(Pessoa pessoa) { }
+        };
+        clienteGarantido = null;
         identidade.senha = null;
         identidade.excluido = null;
     }
@@ -68,6 +74,7 @@ class UsuarioServiceTest {
     void deveCadastrarComIdentidadeKeycloakEPerfisSemExporSenha() throws Exception {
         var dto = dto("Ana Maria", "ana.nova@example.com", "12345678901", Set.of(2L));
         Usuario usuario = service.create(dto);
+        assertSame(usuario.getPessoa(), clienteGarantido);
         ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
 
         assertSame(pessoas.pessoa, usuario.getPessoa());
